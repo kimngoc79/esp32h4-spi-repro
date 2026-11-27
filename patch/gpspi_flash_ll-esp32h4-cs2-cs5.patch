@@ -1,0 +1,14 @@
+Proposed fix (reference only, the demo does not use it): select / deselect every GPSPI CS slot, as
+spi_ll_master_select_cs() does. The same function in the other targets' gpspi_flash_ll.h has the same two lines.
+
+--- a/components/esp_hal_mspi/esp32h4/include/hal/gpspi_flash_ll.h
++++ b/components/esp_hal_mspi/esp32h4/include/hal/gpspi_flash_ll.h
+@@ -200,4 +200,8 @@ static inline void gpspi_flash_ll_set_cs_pin(spi_dev_t *dev, int pin)
+ {
+     dev->misc.cs0_dis = (pin == 0) ? 0 : 1;
+     dev->misc.cs1_dis = (pin == 1) ? 0 : 1;
++    dev->misc.cs2_dis = (pin == 2) ? 0 : 1;
++    dev->misc.cs3_dis = (pin == 3) ? 0 : 1;
++    dev->misc.cs4_dis = (pin == 4) ? 0 : 1;
++    dev->misc.cs5_dis = (pin == 5) ? 0 : 1;
+ }
