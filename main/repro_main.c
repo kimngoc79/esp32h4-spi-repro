@@ -335,6 +335,62 @@ static void run_phase(phase_t phase, result_t *r)
     devices_remove(&d);
 }
 
+/* Not all devices enabled: no phases. Adds the enabled devices in the BUG order (flash CS0, third device, LCD), then
+ * forever: LCD redraw, wait REPRO_IDLE_MS, flash erase / write / read-back. Never returns. */
+static void partial_run(void)
+{
+    static const uint16_t colors[] = { 0x00F8, 0xE007, 0x1F00 }; /* red, green, blue (RGB565, bytes swapped) */
+    devices_t d = { 0 };
+    pin_high(REPRO_PIN_FLASH_CS);
+    pin_high(REPRO_PIN_DEV_CS);
+    pin_high(REPRO_PIN_LCD_CS);
+    disable_cs2_to_cs5();
+    if (REPRO_ENABLE_FLASH) {
+        flash_add(&d.flash);
+    }
+    if (REPRO_ENABLE_ASIC) {
+        const spi_device_interface_config_t dev_cfg = {
+            .mode = 0,
+            .clock_speed_hz = DEV_CLOCK_HZ,
+            .queue_size = 1,
+            .spics_io_num = REPRO_PIN_DEV_CS,
+        };
+        ESP_ERROR_CHECK(spi_bus_add_device(HOST, &dev_cfg, &d.dev));
+    }
+    if (REPRO_ENABLE_LCD) {
+        lcd_add(&d.lcd);
+        lcd_start(d.lcd);
+    }
+    ESP_LOGI(TAG, "no phases: flash %d, third device %d, LCD %d (%d Hz); every %d ms", REPRO_ENABLE_FLASH,
+             REPRO_ENABLE_ASIC, REPRO_ENABLE_LCD, LCD_CLOCK_HZ, REPRO_IDLE_MS);
+
+    for (uint32_t i = 0;; i++) {
+        if (REPRO_ENABLE_LCD) {
+            lcd_draw(d.lcd, colors[i % 3]);
+        }
+        const uint32_t cs_after_lcd = cs_bits();
+        vTaskDelay(pdMS_TO_TICKS(REPRO_IDLE_MS));
+        uint32_t write_bad = 0;
+        if (REPRO_ENABLE_FLASH) {
+            fill_pattern(i);
+            esp_err_t err = esp_flash_erase_region(d.flash, s_offset, REPRO_TEST_LEN);
+            if (err == ESP_OK) {
+                err = esp_flash_write(d.flash, s_pattern, s_offset, REPRO_TEST_LEN);
+            }
+            if (err == ESP_OK) {
+                err = esp_flash_read(d.flash, s_clean, s_offset, REPRO_TEST_LEN);
+            }
+            if (err != ESP_OK) {
+                ESP_LOGE(TAG, "[%" PRIu32 "] flash error: %s", i + 1, esp_err_to_name(err));
+            } else {
+                write_bad = compare(s_pattern, s_clean, true);
+            }
+        }
+        ESP_LOGI(TAG, "[%" PRIu32 "] misc[5:0] after LCD 0x%02" PRIx32 ", now 0x%02" PRIx32 ", flash bytes wrong %" PRIu32
+                 " / %d", i + 1, cs_after_lcd, cs_bits(), write_bad, REPRO_ENABLE_FLASH ? REPRO_TEST_LEN : 0);
+    }
+}
+
 static void print_result(phase_t phase, const result_t *r)
 {
     ESP_LOGI(TAG,
@@ -374,20 +430,25 @@ void app_main(void)
     };
     ESP_ERROR_CHECK(spi_bus_initialize(HOST, &bus, SPI_DMA_CH_AUTO));
 
-    /* flash size and test offset, the flash alone on the bus */
-    esp_flash_t *probe = NULL;
-    pin_high(REPRO_PIN_DEV_CS);
-    pin_high(REPRO_PIN_LCD_CS);
-    flash_add(&probe);
-    uint32_t jedec = 0;
-    uint32_t size = 0;
-    ESP_ERROR_CHECK(esp_flash_read_id(probe, &jedec));
-    ESP_ERROR_CHECK(esp_flash_get_size(probe, &size));
-    ESP_ERROR_CHECK(spi_bus_remove_flash_device(probe));
-    s_offset = ((size < ADDR_3B_LIMIT) ? size : ADDR_3B_LIMIT) - WINDOW;
-    ESP_LOGI(TAG, "flash JEDEC %06" PRIx32 ", %" PRIu32 " KB, %d MHz; LCD %d Hz; test: %d x %d bytes at 0x%06" PRIx32
-             " (erased and written)", jedec, size / 1024, FLASH_FREQ_MHZ, LCD_CLOCK_HZ, REPRO_ITERATIONS,
-             REPRO_TEST_LEN, s_offset);
+    if (REPRO_ENABLE_FLASH) {
+        /* flash size and test offset, the flash alone on the bus */
+        esp_flash_t *probe = NULL;
+        pin_high(REPRO_PIN_DEV_CS);
+        pin_high(REPRO_PIN_LCD_CS);
+        flash_add(&probe);
+        uint32_t jedec = 0;
+        uint32_t size = 0;
+        ESP_ERROR_CHECK(esp_flash_read_id(probe, &jedec));
+        ESP_ERROR_CHECK(esp_flash_get_size(probe, &size));
+        ESP_ERROR_CHECK(spi_bus_remove_flash_device(probe));
+        s_offset = ((size < ADDR_3B_LIMIT) ? size : ADDR_3B_LIMIT) - WINDOW;
+        ESP_LOGI(TAG, "flash JEDEC %06" PRIx32 ", %" PRIu32 " KB, %d MHz; LCD %d Hz; test: %d x %d bytes at 0x%06" PRIx32
+                 " (erased and written)", jedec, size / 1024, FLASH_FREQ_MHZ, LCD_CLOCK_HZ, REPRO_ITERATIONS,
+                 REPRO_TEST_LEN, s_offset);
+    }
+    if (!(REPRO_ENABLE_FLASH && REPRO_ENABLE_LCD && REPRO_ENABLE_ASIC)) {
+        partial_run();
+    }
 
     for (int s = REPRO_START_DELAY_S; s > 0; s--) {
         ESP_LOGI(TAG, "start in %d s", s);
