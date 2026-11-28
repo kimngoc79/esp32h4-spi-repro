@@ -4,6 +4,3 @@ sdkconfig.old
 dependencies.lock
 managed_components/
 *.log
-# skill-support-commit local files
-.claude/gitconfig.yml
-.claude/commit-backup.json
