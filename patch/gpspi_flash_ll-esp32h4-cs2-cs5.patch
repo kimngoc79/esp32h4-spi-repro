@@ -1,5 +1,5 @@
 Proposed fix (reference only, the demo does not use it): select / deselect every GPSPI CS slot, as
-spi_ll_master_select_cs() does. The same function in the other targets' gpspi_flash_ll.h has the same two lines.
+spi_ll_master_select_cs() does.
 
 --- a/components/esp_hal_mspi/esp32h4/include/hal/gpspi_flash_ll.h
 +++ b/components/esp_hal_mspi/esp32h4/include/hal/gpspi_flash_ll.h

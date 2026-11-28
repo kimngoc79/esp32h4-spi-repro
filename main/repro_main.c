@@ -21,6 +21,10 @@
  * Each iteration: one full screen LCD write (CASET / RASET, then RAMWR with the pixels over DMA, as a GUI flush does),
  * the wait, then erase, write and read back REPRO_TEST_LEN bytes of the flash. Two read-backs: "dirty" with the CS
  * bits as esp_flash leaves them, "clean" after misc.cs2_dis..cs5_dis = 1, so write and read errors are counted apart.
+ *
+ * The phases need the three devices (REPRO_ENABLE_FLASH / _LCD / _ASIC = 1, the default). With fewer, partial_run()
+ * adds the enabled ones in the BUG order and loops forever (LCD redraw, wait, flash erase / write / read-back), for
+ * diagnosis.
  */
 #include <inttypes.h>
 #include <stdbool.h>
