@@ -1,0 +1,198 @@
+ESP-ROM:esp32h4-eco2-20260611
+Build:Jun 11 2026
+rst:0x1 (POWERON),boot:0xc (SPI_FAST_FLASH_BOOT)
+SPI mode:DIO, clock div:1
+load:0x40856460,len:0x171c
+load:0x4084c650,len:0xd0c
+load:0x4084f350,len:0x3578
+entry 0x4084c65a
+I (23) boot: ESP-IDF 383dda6c18 2nd stage bootloader
+I (23) boot: compile time Nov 27 2026 15:11:54
+I (25) boot: chip revision: v0.2
+I (25) boot.esp32h4: SPI Speed      : 64MHz
+I (27) boot.esp32h4: SPI Mode       : DIO
+I (31) boot.esp32h4: SPI Flash Size : 4MB
+I (35) boot: Partition Table:
+I (37) boot: ## Label            Usage          Type ST Offset   Length
+I (44) boot:  0 nvs              WiFi data        01 02 00009000 00006000
+I (50) boot:  1 phy_init         RF data          01 01 0000f000 00001000
+I (57) boot:  2 factory          factory app      00 00 00010000 00100000
+I (64) esp_image: segment 0: paddr=00010020 vaddr=42020020 size=0cb34h ( 52020) map
+I (84) esp_image: segment 1: paddr=0001cb5c vaddr=40810000 size=034bch ( 13500) load
+I (88) esp_image: segment 2: paddr=00020020 vaddr=42000020 size=1f46ch (128108) map
+I (118) esp_image: segment 3: paddr=0003f494 vaddr=408134bc size=0b300h ( 45824) load
+I (131) esp_image: segment 4: paddr=0004a79c vaddr=4081e800 size=0228ch (  8844) load
+I (139) boot: Loaded app from partition at offset 0x10000
+I (145) cpu_start: Multicore app
+I (148) cpu_start: GPIO 23 and 24 are used as console UART I/O pins
+I (149) cpu_start: Pro cpu start user code
+I (149) cpu_start: cpu freq: 96000000 Hz
+I (150) app_init: Application information:
+I (154) app_init: Project name:     gpspi_flash_cs2_repro
+I (159) app_init: App version:      d931ea0-dirty
+I (164) app_init: Compile time:     Nov 28 2026 10:56:37
+I (169) app_init: ELF file SHA256:  705e63531...
+I (173) app_init: ESP-IDF:          383dda6c18
+I (177) efuse_init: Min chip rev:     v0.2
+I (181) efuse_init: Max chip rev:     v0.99
+I (185) efuse_init: Chip rev:         v0.2
+I (189) heap_init: Initializing. RAM available for dynamic allocation:
+I (195) heap_init: At 40822430 len 00038F20 (227 KiB): RAM
+I (200) heap_init: At 4085B350 len 00004B58 (18 KiB): RAM
+I (207) spi_flash: detected chip: generic
+I (209) spi_flash: flash io: dio
+I (213) sleep_gpio: Configure to isolate all GPIO pins in sleep state
+I (219) sleep_gpio: Enable automatic switching of GPIO sleep configuration
+I (226) main_task: Started on CPU0
+I (257) main_task: Calling app_main()
+I (257) repro: ESP-IDF 383dda6c18, chip rev v0.2
+I (257) repro: SPI2 SCLK 16 MOSI 17 MISO 15; CS GPIO: flash 3, third device 20, LCD 34 (D/C 36, RST 35)
+I (264) spi_flash: detected chip: generic
+W (266) spi_flash: Detected flash size > 16 MB, but access beyond 16 MB is not supported for this flash model yet.
+I (277) spi_flash: flash io: fastrd
+I (280) repro: flash JEDEC 684019, 32768 KB, 24 MHz; LCD 1000000 Hz; test: 10 x 8192 bytes at 0xff0000 (erased and written)
+I (291) repro: start in 3 s
+I (1293) repro: start in 2 s
+I (2293) repro: start in 1 s
+I (3293) spi_flash: detected chip: generic
+W (3293) spi_flash: Detected flash size > 16 MB, but access beyond 16 MB is not supported for this flash model yet.
+I (3296) spi_flash: flash io: fastrd
+I (3700) repro: phase 1 BUG: flash CS0, third device CS1, LCD CS2, wait 2000 ms
+I (6120) repro: [BUG 1/10] misc[5:0] after LCD write 0x3b, after flash write 0x3a, LCD D/C 0
+W (6120) repro:     byte    23: wrote 4f, read 4e
+W (6122) repro:     byte    24: wrote f2, read 02
+W (6126) repro:     byte    28: wrote db, read 5b
+W (6131) repro:     byte    45: wrote e9, read 49
+I (6137) repro:     bytes wrong: written 2573 / 8192, read 8018
+I (8562) repro: [BUG 2/10] misc[5:0] after LCD write 0x3b, after flash write 0x3a, LCD D/C 0
+W (8562) repro:     byte    18: wrote d0, read 80
+W (8563) repro:     byte    41: wrote 1a, read 18
+W (8568) repro:     byte    75: wrote 6b, read 40
+W (8572) repro:     byte    81: wrote 3b, read 01
+I (8578) repro:     bytes wrong: written 2463 / 8192, read 8016
+I (11003) repro: [BUG 3/10] misc[5:0] after LCD write 0x3b, after flash write 0x3a, LCD D/C 0
+W (11003) repro:     byte     2: wrote 0f, read 00
+W (11005) repro:     byte     3: wrote 83, read 03
+W (11009) repro:     byte    37: wrote 1b, read 00
+W (11014) repro:     byte    38: wrote 7f, read 20
+I (11020) repro:     bytes wrong: written 2597 / 8192, read 8015
+I (13443) repro: [BUG 4/10] misc[5:0] after LCD write 0x3b, after flash write 0x3a, LCD D/C 0
+W (13444) repro:     byte     8: wrote e0, read 80
+W (13445) repro:     byte     9: wrote 5f, read 00
+W (13450) repro:     byte    10: wrote ab, read 28
+W (13454) repro:     byte    11: wrote db, read 49
+I (13461) repro:     bytes wrong: written 1516 / 8192, read 8064
+I (15885) repro: [BUG 5/10] misc[5:0] after LCD write 0x3b, after flash write 0x3a, LCD D/C 0
+W (15885) repro:     byte    11: wrote b6, read 80
+W (15887) repro:     byte    12: wrote a5, read 25
+W (15891) repro:     byte    31: wrote 13, read 00
+W (15896) repro:     byte    87: wrote 6e, read 48
+I (15902) repro:     bytes wrong: written 2205 / 8192, read 8037
+I (18327) repro: [BUG 6/10] misc[5:0] after LCD write 0x3b, after flash write 0x3a, LCD D/C 0
+W (18327) repro:     byte    32: wrote e0, read 80
+W (18329) repro:     byte    71: wrote 8c, read 80
+W (18333) repro:     byte    72: wrote 05, read 04
+W (18338) repro:     byte    89: wrote fc, read 80
+I (18344) repro:     bytes wrong: written 1747 / 8192, read 8002
+I (20768) repro: [BUG 7/10] misc[5:0] after LCD write 0x3b, after flash write 0x3a, LCD D/C 0
+W (20768) repro:     byte     4: wrote 6f, read 40
+W (20770) repro:     byte     5: wrote 90, read 10
+W (20774) repro:     byte    17: wrote 1e, read 18
+W (20779) repro:     byte    34: wrote 13, read 11
+I (20785) repro:     bytes wrong: written 2293 / 8192, read 8073
+I (23208) repro: [BUG 8/10] misc[5:0] after LCD write 0x3b, after flash write 0x3a, LCD D/C 0
+W (23208) repro:     byte     3: wrote 98, read 80
+W (23210) repro:     byte    11: wrote 9c, read 90
+W (23214) repro:     byte    60: wrote 61, read 01
+W (23219) repro:     byte    63: wrote 15, read 11
+I (23225) repro:     bytes wrong: written 2406 / 8192, read 8073
+I (25650) repro: [BUG 9/10] misc[5:0] after LCD write 0x3b, after flash write 0x3a, LCD D/C 0
+W (25650) repro:     byte     1: wrote 43, read 02
+W (25652) repro:     byte     9: wrote ef, read e0
+W (25656) repro:     byte    10: wrote f8, read 78
+W (25661) repro:     byte    60: wrote 19, read 11
+I (25667) repro:     bytes wrong: written 2276 / 8192, read 8044
+I (28089) repro: [BUG 10/10] misc[5:0] after LCD write 0x3b, after flash write 0x3a, LCD D/C 0
+W (28089) repro:     byte    25: wrote b2, read 80
+W (28091) repro:     byte    26: wrote 7e, read 00
+W (28096) repro:     byte    27: wrote ac, read 28
+W (28100) repro:     byte    28: wrote f5, read 45
+I (28106) repro:     bytes wrong: written 1899 / 8192, read 8093
+I (28111) spi_flash: detected chip: generic
+W (28114) spi_flash: Detected flash size > 16 MB, but access beyond 16 MB is not supported for this flash model yet.
+I (28124) spi_flash: flash io: fastrd
+I (28528) repro: phase 2 BUG_NO_IDLE: flash CS0, third device CS1, LCD CS2, wait 0 ms
+I (28947) repro: [BUG_NO_IDLE 1/10] misc[5:0] after LCD write 0x3b, after flash write 0x3a, LCD D/C 1
+I (28949) repro:     bytes wrong: written 0 / 8192, read 0
+I (29372) repro: [BUG_NO_IDLE 2/10] misc[5:0] after LCD write 0x3b, after flash write 0x3a, LCD D/C 1
+I (29373) repro:     bytes wrong: written 0 / 8192, read 0
+I (29796) repro: [BUG_NO_IDLE 3/10] misc[5:0] after LCD write 0x3b, after flash write 0x3a, LCD D/C 1
+I (29798) repro:     bytes wrong: written 0 / 8192, read 0
+I (30220) repro: [BUG_NO_IDLE 4/10] misc[5:0] after LCD write 0x3b, after flash write 0x3a, LCD D/C 1
+I (30222) repro:     bytes wrong: written 0 / 8192, read 0
+I (30638) repro: [BUG_NO_IDLE 5/10] misc[5:0] after LCD write 0x3b, after flash write 0x3a, LCD D/C 1
+I (30640) repro:     bytes wrong: written 0 / 8192, read 0
+I (31062) repro: [BUG_NO_IDLE 6/10] misc[5:0] after LCD write 0x3b, after flash write 0x3a, LCD D/C 1
+I (31064) repro:     bytes wrong: written 0 / 8192, read 0
+I (31481) repro: [BUG_NO_IDLE 7/10] misc[5:0] after LCD write 0x3b, after flash write 0x3a, LCD D/C 1
+I (31483) repro:     bytes wrong: written 0 / 8192, read 0
+I (31903) repro: [BUG_NO_IDLE 8/10] misc[5:0] after LCD write 0x3b, after flash write 0x3a, LCD D/C 1
+I (31905) repro:     bytes wrong: written 0 / 8192, read 0
+I (32326) repro: [BUG_NO_IDLE 9/10] misc[5:0] after LCD write 0x3b, after flash write 0x3a, LCD D/C 1
+I (32328) repro:     bytes wrong: written 0 / 8192, read 0
+I (32751) repro: [BUG_NO_IDLE 10/10] misc[5:0] after LCD write 0x3b, after flash write 0x3a, LCD D/C 1
+I (32753) repro:     bytes wrong: written 0 / 8192, read 0
+I (32755) spi_flash: detected chip: generic
+W (32758) spi_flash: Detected flash size > 16 MB, but access beyond 16 MB is not supported for this flash model yet.
+I (32769) spi_flash: flash io: fastrd
+I (33172) repro: phase 3 WORKAROUND_ORDER: flash CS0, LCD CS1, third device without hardware CS, wait 2000 ms
+I (35589) repro: [WORKAROUND_ORDER 1/10] misc[5:0] after LCD write 0x3d, after flash write 0x3e, LCD D/C 0
+I (35591) repro:     bytes wrong: written 0 / 8192, read 0
+I (38011) repro: [WORKAROUND_ORDER 2/10] misc[5:0] after LCD write 0x3d, after flash write 0x3e, LCD D/C 0
+I (38013) repro:     bytes wrong: written 0 / 8192, read 0
+I (40437) repro: [WORKAROUND_ORDER 3/10] misc[5:0] after LCD write 0x3d, after flash write 0x3e, LCD D/C 0
+I (40439) repro:     bytes wrong: written 0 / 8192, read 0
+I (42864) repro: [WORKAROUND_ORDER 4/10] misc[5:0] after LCD write 0x3d, after flash write 0x3e, LCD D/C 0
+I (42865) repro:     bytes wrong: written 0 / 8192, read 0
+I (45287) repro: [WORKAROUND_ORDER 5/10] misc[5:0] after LCD write 0x3d, after flash write 0x3e, LCD D/C 0
+I (45289) repro:     bytes wrong: written 0 / 8192, read 0
+I (47709) repro: [WORKAROUND_ORDER 6/10] misc[5:0] after LCD write 0x3d, after flash write 0x3e, LCD D/C 0
+I (47711) repro:     bytes wrong: written 0 / 8192, read 0
+I (50132) repro: [WORKAROUND_ORDER 7/10] misc[5:0] after LCD write 0x3d, after flash write 0x3e, LCD D/C 0
+I (50134) repro:     bytes wrong: written 0 / 8192, read 0
+I (52558) repro: [WORKAROUND_ORDER 8/10] misc[5:0] after LCD write 0x3d, after flash write 0x3e, LCD D/C 0
+I (52559) repro:     bytes wrong: written 0 / 8192, read 0
+I (54981) repro: [WORKAROUND_ORDER 9/10] misc[5:0] after LCD write 0x3d, after flash write 0x3e, LCD D/C 0
+I (54983) repro:     bytes wrong: written 0 / 8192, read 0
+I (57409) repro: [WORKAROUND_ORDER 10/10] misc[5:0] after LCD write 0x3d, after flash write 0x3e, LCD D/C 0
+I (57411) repro:     bytes wrong: written 0 / 8192, read 0
+I (57413) spi_flash: detected chip: generic
+W (57417) spi_flash: Detected flash size > 16 MB, but access beyond 16 MB is not supported for this flash model yet.
+I (57427) spi_flash: flash io: fastrd
+I (57831) repro: phase 4 WORKAROUND_REG: flash CS0, third device CS1, LCD CS2, wait 2000 ms
+I (60251) repro: [WORKAROUND_REG 1/10] misc[5:0] after LCD write 0x3b, after flash write 0x3e, LCD D/C 0
+I (60253) repro:     bytes wrong: written 0 / 8192, read 0
+I (62676) repro: [WORKAROUND_REG 2/10] misc[5:0] after LCD write 0x3b, after flash write 0x3e, LCD D/C 0
+I (62678) repro:     bytes wrong: written 0 / 8192, read 0
+I (65099) repro: [WORKAROUND_REG 3/10] misc[5:0] after LCD write 0x3b, after flash write 0x3e, LCD D/C 0
+I (65101) repro:     bytes wrong: written 0 / 8192, read 0
+I (67521) repro: [WORKAROUND_REG 4/10] misc[5:0] after LCD write 0x3b, after flash write 0x3e, LCD D/C 0
+I (67523) repro:     bytes wrong: written 0 / 8192, read 0
+I (69947) repro: [WORKAROUND_REG 5/10] misc[5:0] after LCD write 0x3b, after flash write 0x3e, LCD D/C 0
+I (69948) repro:     bytes wrong: written 0 / 8192, read 0
+I (72371) repro: [WORKAROUND_REG 6/10] misc[5:0] after LCD write 0x3b, after flash write 0x3e, LCD D/C 0
+I (72373) repro:     bytes wrong: written 0 / 8192, read 0
+I (74795) repro: [WORKAROUND_REG 7/10] misc[5:0] after LCD write 0x3b, after flash write 0x3e, LCD D/C 0
+I (74797) repro:     bytes wrong: written 0 / 8192, read 0
+I (77220) repro: [WORKAROUND_REG 8/10] misc[5:0] after LCD write 0x3b, after flash write 0x3e, LCD D/C 0
+I (77222) repro:     bytes wrong: written 0 / 8192, read 0
+I (79644) repro: [WORKAROUND_REG 9/10] misc[5:0] after LCD write 0x3b, after flash write 0x3e, LCD D/C 0
+I (79646) repro:     bytes wrong: written 0 / 8192, read 0
+I (82069) repro: [WORKAROUND_REG 10/10] misc[5:0] after LCD write 0x3b, after flash write 0x3e, LCD D/C 0
+I (82071) repro:     bytes wrong: written 0 / 8192, read 0
+I (82073) repro: RESULT BUG              lcd_cs_slot=2 cs_after_lcd=0x3b cs_after_flash=0x3a cs2_enabled_in_flash_ops=yes dc_low=10/10 bad_iterations=10/10 write_bad_bytes=21975/81920 read_bad_bytes=80435 errors=0
+I (82091) repro: RESULT BUG_NO_IDLE      lcd_cs_slot=2 cs_after_lcd=0x3b cs_after_flash=0x3a cs2_enabled_in_flash_ops=yes dc_low=0/10 bad_iterations=0/10 write_bad_bytes=0/81920 read_bad_bytes=0 errors=0
+I (82109) repro: RESULT WORKAROUND_ORDER lcd_cs_slot=1 cs_after_lcd=0x3d cs_after_flash=0x3e cs2_enabled_in_flash_ops=no dc_low=10/10 bad_iterations=0/10 write_bad_bytes=0/81920 read_bad_bytes=0 errors=0
+I (82127) repro: RESULT WORKAROUND_REG   lcd_cs_slot=2 cs_after_lcd=0x3b cs_after_flash=0x3e cs2_enabled_in_flash_ops=no dc_low=10/10 bad_iterations=0/10 write_bad_bytes=0/81920 read_bad_bytes=0 errors=0
+I (82145) repro: bug reproduced: yes
+I (82148) main_task: Returned from app_main()
