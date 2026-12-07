@@ -12,19 +12,12 @@
  * bytes as pixels (no visible harm); once it has drifted low, the LCD takes them as commands, and the flash data gets
  * corrupted. REPRO_IDLE_MS is the wait between the LCD write and the flash operations.
  *
- * Phases, the devices are removed and added again between them:
- *   1. BUG               flash CS0, third device CS1 (hardware CS), LCD CS2; wait REPRO_IDLE_MS
- *   2. BUG_NO_IDLE       as BUG, no wait: D/C still high, the corruption does not show
- *   3. WORKAROUND_ORDER  flash CS0, LCD CS1, third device without hardware CS; wait REPRO_IDLE_MS
- *   4. WORKAROUND_REG    as BUG, plus misc.cs2_dis..cs5_dis = 1 before the flash operations
- *
- * Each iteration: one full screen LCD write (CASET / RASET, then RAMWR with the pixels over DMA, as a GUI flush does),
+ * Test: flash CS0, third device CS1 (hardware CS), LCD CS2. Each iteration: one full screen LCD write (CASET / RASET, then RAMWR with the pixels over DMA, as a GUI flush does),
  * the wait, then erase, write and read back REPRO_TEST_LEN bytes of the flash. Two read-backs: "dirty" with the CS
  * bits as esp_flash leaves them, "clean" after misc.cs2_dis..cs5_dis = 1, so write and read errors are counted apart.
  *
- * The phases need the three devices (REPRO_ENABLE_FLASH / _LCD / _ASIC = 1, the default). With fewer, partial_run()
- * adds the enabled ones in the BUG order and loops forever (LCD redraw, wait, flash erase / write / read-back), for
- * diagnosis.
+ * REPRO_ENABLE_FLASH / _LCD / _ASIC turn each device on or off; a device turned off is not added and its steps are
+ * skipped.
  */
 #include <inttypes.h>
 #include <stdbool.h>
@@ -71,16 +64,6 @@ static const char *TAG = "repro";
 #endif
 
 _Static_assert((REPRO_TEST_LEN % SECTOR) == 0 && REPRO_TEST_LEN <= WINDOW, "REPRO_TEST_LEN: 4096 .. 65536, by 4096");
-
-typedef enum {
-    PHASE_BUG = 0,
-    PHASE_BUG_NO_IDLE,
-    PHASE_WORKAROUND_ORDER,
-    PHASE_WORKAROUND_REG,
-    PHASE_COUNT
-} phase_t;
-
-static const char *const PHASE_NAME[PHASE_COUNT] = { "BUG", "BUG_NO_IDLE", "WORKAROUND_ORDER", "WORKAROUND_REG" };
 
 typedef struct {
     esp_flash_t *flash;
@@ -136,7 +119,7 @@ static void pin_high(int pin)
     if (pin < 0) {
         return;
     }
-    gpio_reset_pin((gpio_num_t)pin); /* drops the CS routing of the previous phase */
+    gpio_reset_pin((gpio_num_t)pin);
     gpio_set_level((gpio_num_t)pin, 1);
     gpio_set_direction((gpio_num_t)pin, GPIO_MODE_OUTPUT);
 }
@@ -225,36 +208,30 @@ static void flash_add(esp_flash_t **flash)
     }
 }
 
-static void devices_add(phase_t phase, devices_t *d)
+/* Adds the enabled devices in the order flash, third device, LCD: CS0, CS1, CS2 with all three (the bus lock gives
+ * the slots in registration order) */
+static void devices_add(devices_t *d)
 {
     pin_high(REPRO_PIN_FLASH_CS);
     pin_high(REPRO_PIN_DEV_CS);
     pin_high(REPRO_PIN_LCD_CS);
-    disable_cs2_to_cs5(); /* start every phase from the same CS bits */
+    disable_cs2_to_cs5();
 
-    flash_add(&d->flash); /* first in every phase: CS0 */
-    spi_device_interface_config_t dev_cfg = {
-        .mode = 0,
-        .clock_speed_hz = DEV_CLOCK_HZ,
-        .queue_size = 1,
-    };
-    if (phase == PHASE_WORKAROUND_ORDER) {
-        lcd_add(&d->lcd);          /* CS1 */
-        dev_cfg.spics_io_num = -1; /* no hardware CS: the bus lock gives it the top slot, no CS signal */
-        ESP_ERROR_CHECK(spi_bus_add_device(HOST, &dev_cfg, &d->dev));
-    } else {
-        dev_cfg.spics_io_num = REPRO_PIN_DEV_CS;
-        ESP_ERROR_CHECK(spi_bus_add_device(HOST, &dev_cfg, &d->dev)); /* CS1 */
-        lcd_add(&d->lcd);                                             /* CS2 */
+    if (REPRO_ENABLE_FLASH) {
+        flash_add(&d->flash);
     }
-}
-
-static void devices_remove(devices_t *d)
-{
-    ESP_ERROR_CHECK(esp_lcd_panel_io_del(d->lcd));
-    ESP_ERROR_CHECK(spi_bus_remove_device(d->dev));
-    ESP_ERROR_CHECK(spi_bus_remove_flash_device(d->flash));
-    memset(d, 0, sizeof(*d));
+    if (REPRO_ENABLE_ASIC) {
+        const spi_device_interface_config_t dev_cfg = {
+            .mode = 0,
+            .clock_speed_hz = DEV_CLOCK_HZ,
+            .queue_size = 1,
+            .spics_io_num = REPRO_PIN_DEV_CS,
+        };
+        ESP_ERROR_CHECK(spi_bus_add_device(HOST, &dev_cfg, &d->dev));
+    }
+    if (REPRO_ENABLE_LCD) {
+        lcd_add(&d->lcd);
+    }
 }
 
 static void fill_pattern(uint32_t seed)
@@ -283,51 +260,49 @@ static uint32_t compare(const uint8_t *expected, const uint8_t *actual, bool sho
     return bad;
 }
 
-static void run_phase(phase_t phase, result_t *r)
+static void run_test(const devices_t *d, result_t *r)
 {
     static const uint16_t colors[] = { 0x00F8, 0xE007, 0x1F00 }; /* red, green, blue (RGB565, bytes swapped) */
-    const int idle_ms = (phase == PHASE_BUG_NO_IDLE) ? 0 : REPRO_IDLE_MS;
-    devices_t d = { 0 };
-    devices_add(phase, &d);
-    lcd_start(d.lcd);
-    ESP_LOGI(TAG, "phase %d %s: %s, wait %d ms", phase + 1, PHASE_NAME[phase],
-             (phase == PHASE_WORKAROUND_ORDER) ? "flash CS0, LCD CS1, third device without hardware CS"
-                                                : "flash CS0, third device CS1, LCD CS2", idle_ms);
+    ESP_LOGI(TAG, "test: flash %d, third device %d, LCD %d (%d Hz); wait %d ms", REPRO_ENABLE_FLASH, REPRO_ENABLE_ASIC,
+             REPRO_ENABLE_LCD, LCD_CLOCK_HZ, REPRO_IDLE_MS);
     memset(r, 0, sizeof(*r));
 
     for (int i = 0; i < REPRO_ITERATIONS; i++) {
-        fill_pattern(((uint32_t)phase << 16) | (uint32_t)i);
-        lcd_draw(d.lcd, colors[i % 3]);
-        r->cs_after_lcd = cs_bits();
-        if (idle_ms > 0) {
-            vTaskDelay(pdMS_TO_TICKS(idle_ms));
+        if (REPRO_ENABLE_LCD) {
+            lcd_draw(d->lcd, colors[i % 3]);
         }
+        r->cs_after_lcd = cs_bits();
+        vTaskDelay(pdMS_TO_TICKS(REPRO_IDLE_MS));
         const int dc = gpio_get_level((gpio_num_t)REPRO_PIN_LCD_DC);
         r->dc_low += (dc == 0) ? 1 : 0;
-
-        if (phase == PHASE_WORKAROUND_REG) {
-            disable_cs2_to_cs5();
-        }
-        esp_err_t err = esp_flash_erase_region(d.flash, s_offset, REPRO_TEST_LEN);
-        if (err == ESP_OK) {
-            err = esp_flash_write(d.flash, s_pattern, s_offset, REPRO_TEST_LEN);
-        }
-        r->cs_after_flash = cs_bits();
-        if (err == ESP_OK) {
-            err = esp_flash_read(d.flash, s_dirty, s_offset, REPRO_TEST_LEN); /* CS bits as esp_flash leaves them */
-        }
-        disable_cs2_to_cs5();
-        if (err == ESP_OK) {
-            err = esp_flash_read(d.flash, s_clean, s_offset, REPRO_TEST_LEN); /* only CS0 can be selected */
-        }
-        if (err != ESP_OK) {
-            r->errors++;
-            ESP_LOGE(TAG, "[%s %d] flash error: %s", PHASE_NAME[phase], i + 1, esp_err_to_name(err));
+        if (!REPRO_ENABLE_FLASH) {
+            ESP_LOGI(TAG, "[%d/%d] misc[5:0] after LCD write 0x%02" PRIx32 ", LCD D/C %d", i + 1, REPRO_ITERATIONS,
+                     r->cs_after_lcd, dc);
             continue;
         }
 
-        ESP_LOGI(TAG, "[%s %d/%d] misc[5:0] after LCD write 0x%02" PRIx32 ", after flash write 0x%02" PRIx32
-                 ", LCD D/C %d", PHASE_NAME[phase], i + 1, REPRO_ITERATIONS, r->cs_after_lcd, r->cs_after_flash, dc);
+        fill_pattern((uint32_t)i);
+
+        esp_err_t err = esp_flash_erase_region(d->flash, s_offset, REPRO_TEST_LEN);
+        if (err == ESP_OK) {
+            err = esp_flash_write(d->flash, s_pattern, s_offset, REPRO_TEST_LEN);
+        }
+        r->cs_after_flash = cs_bits();
+        if (err == ESP_OK) {
+            err = esp_flash_read(d->flash, s_dirty, s_offset, REPRO_TEST_LEN); /* CS bits as esp_flash leaves them */
+        }
+        disable_cs2_to_cs5();
+        if (err == ESP_OK) {
+            err = esp_flash_read(d->flash, s_clean, s_offset, REPRO_TEST_LEN); /* only CS0 can be selected */
+        }
+        if (err != ESP_OK) {
+            r->errors++;
+            ESP_LOGE(TAG, "[%d] flash error: %s", i + 1, esp_err_to_name(err));
+            continue;
+        }
+
+        ESP_LOGI(TAG, "[%d/%d] misc[5:0] after LCD write 0x%02" PRIx32 ", after flash write 0x%02" PRIx32
+                 ", LCD D/C %d", i + 1, REPRO_ITERATIONS, r->cs_after_lcd, r->cs_after_flash, dc);
         const uint32_t write_bad = compare(s_pattern, s_clean, true);
         const uint32_t read_bad = compare(s_clean, s_dirty, false);
         ESP_LOGI(TAG, "    bytes wrong: written %" PRIu32 " / %u, read %" PRIu32, write_bad, REPRO_TEST_LEN, read_bad);
@@ -336,72 +311,15 @@ static void run_phase(phase_t phase, result_t *r)
         r->total += REPRO_TEST_LEN;
         r->bad_iterations += (write_bad > 0) ? 1 : 0;
     }
-    devices_remove(&d);
 }
 
-/* Not all devices enabled: no phases. Adds the enabled devices in the BUG order (flash CS0, third device, LCD), then
- * forever: LCD redraw, wait REPRO_IDLE_MS, flash erase / write / read-back. Never returns. */
-static void partial_run(void)
-{
-    static const uint16_t colors[] = { 0x00F8, 0xE007, 0x1F00 }; /* red, green, blue (RGB565, bytes swapped) */
-    devices_t d = { 0 };
-    pin_high(REPRO_PIN_FLASH_CS);
-    pin_high(REPRO_PIN_DEV_CS);
-    pin_high(REPRO_PIN_LCD_CS);
-    disable_cs2_to_cs5();
-    if (REPRO_ENABLE_FLASH) {
-        flash_add(&d.flash);
-    }
-    if (REPRO_ENABLE_ASIC) {
-        const spi_device_interface_config_t dev_cfg = {
-            .mode = 0,
-            .clock_speed_hz = DEV_CLOCK_HZ,
-            .queue_size = 1,
-            .spics_io_num = REPRO_PIN_DEV_CS,
-        };
-        ESP_ERROR_CHECK(spi_bus_add_device(HOST, &dev_cfg, &d.dev));
-    }
-    if (REPRO_ENABLE_LCD) {
-        lcd_add(&d.lcd);
-        lcd_start(d.lcd);
-    }
-    ESP_LOGI(TAG, "no phases: flash %d, third device %d, LCD %d (%d Hz); every %d ms", REPRO_ENABLE_FLASH,
-             REPRO_ENABLE_ASIC, REPRO_ENABLE_LCD, LCD_CLOCK_HZ, REPRO_IDLE_MS);
-
-    for (uint32_t i = 0;; i++) {
-        if (REPRO_ENABLE_LCD) {
-            lcd_draw(d.lcd, colors[i % 3]);
-        }
-        const uint32_t cs_after_lcd = cs_bits();
-        vTaskDelay(pdMS_TO_TICKS(REPRO_IDLE_MS));
-        uint32_t write_bad = 0;
-        if (REPRO_ENABLE_FLASH) {
-            fill_pattern(i);
-            esp_err_t err = esp_flash_erase_region(d.flash, s_offset, REPRO_TEST_LEN);
-            if (err == ESP_OK) {
-                err = esp_flash_write(d.flash, s_pattern, s_offset, REPRO_TEST_LEN);
-            }
-            if (err == ESP_OK) {
-                err = esp_flash_read(d.flash, s_clean, s_offset, REPRO_TEST_LEN);
-            }
-            if (err != ESP_OK) {
-                ESP_LOGE(TAG, "[%" PRIu32 "] flash error: %s", i + 1, esp_err_to_name(err));
-            } else {
-                write_bad = compare(s_pattern, s_clean, true);
-            }
-        }
-        ESP_LOGI(TAG, "[%" PRIu32 "] misc[5:0] after LCD 0x%02" PRIx32 ", now 0x%02" PRIx32 ", flash bytes wrong %" PRIu32
-                 " / %d", i + 1, cs_after_lcd, cs_bits(), write_bad, REPRO_ENABLE_FLASH ? REPRO_TEST_LEN : 0);
-    }
-}
-
-static void print_result(phase_t phase, const result_t *r)
+static void print_result(const result_t *r)
 {
     ESP_LOGI(TAG,
-             "RESULT %-16s lcd_cs_slot=%d cs_after_lcd=0x%02" PRIx32 " cs_after_flash=0x%02" PRIx32
+             "RESULT lcd_cs_slot=%d cs_after_lcd=0x%02" PRIx32 " cs_after_flash=0x%02" PRIx32
              " cs2_enabled_in_flash_ops=%s dc_low=%d/%d bad_iterations=%d/%d write_bad_bytes=%" PRIu32 "/%" PRIu32
              " read_bad_bytes=%" PRIu32 " errors=%d",
-             PHASE_NAME[phase], enabled_slot(r->cs_after_lcd), r->cs_after_lcd, r->cs_after_flash,
+             enabled_slot(r->cs_after_lcd), r->cs_after_lcd, r->cs_after_flash,
              ((r->cs_after_flash & (1u << 2)) == 0) ? "yes" : "no", r->dc_low, REPRO_ITERATIONS, r->bad_iterations,
              REPRO_ITERATIONS, r->write_bad, r->total, r->read_bad, r->errors);
 }
@@ -434,24 +352,20 @@ void app_main(void)
     };
     ESP_ERROR_CHECK(spi_bus_initialize(HOST, &bus, SPI_DMA_CH_AUTO));
 
+    devices_t d = { 0 };
+    devices_add(&d);
     if (REPRO_ENABLE_FLASH) {
-        /* flash size and test offset, the flash alone on the bus */
-        esp_flash_t *probe = NULL;
-        pin_high(REPRO_PIN_DEV_CS);
-        pin_high(REPRO_PIN_LCD_CS);
-        flash_add(&probe);
         uint32_t jedec = 0;
         uint32_t size = 0;
-        ESP_ERROR_CHECK(esp_flash_read_id(probe, &jedec));
-        ESP_ERROR_CHECK(esp_flash_get_size(probe, &size));
-        ESP_ERROR_CHECK(spi_bus_remove_flash_device(probe));
+        ESP_ERROR_CHECK(esp_flash_read_id(d.flash, &jedec)); /* before the LCD transfers: CS2 still disabled */
+        ESP_ERROR_CHECK(esp_flash_get_size(d.flash, &size));
         s_offset = ((size < ADDR_3B_LIMIT) ? size : ADDR_3B_LIMIT) - WINDOW;
-        ESP_LOGI(TAG, "flash JEDEC %06" PRIx32 ", %" PRIu32 " KB, %d MHz; LCD %d Hz; test: %d x %d bytes at 0x%06" PRIx32
-                 " (erased and written)", jedec, size / 1024, FLASH_FREQ_MHZ, LCD_CLOCK_HZ, REPRO_ITERATIONS,
-                 REPRO_TEST_LEN, s_offset);
+        ESP_LOGI(TAG, "flash JEDEC %06" PRIx32 ", %" PRIu32 " KB, %d MHz; test: %d x %d bytes at 0x%06" PRIx32
+                 " (erased and written)", jedec, size / 1024, FLASH_FREQ_MHZ, REPRO_ITERATIONS, REPRO_TEST_LEN,
+                 s_offset);
     }
-    if (!(REPRO_ENABLE_FLASH && REPRO_ENABLE_LCD && REPRO_ENABLE_ASIC)) {
-        partial_run();
+    if (REPRO_ENABLE_LCD) {
+        lcd_start(d.lcd);
     }
 
     for (int s = REPRO_START_DELAY_S; s > 0; s--) {
@@ -459,14 +373,10 @@ void app_main(void)
         vTaskDelay(pdMS_TO_TICKS(1000));
     }
 
-    result_t results[PHASE_COUNT];
-    for (int p = 0; p < PHASE_COUNT; p++) {
-        run_phase((phase_t)p, &results[p]);
+    result_t result;
+    run_test(&d, &result);
+    print_result(&result);
+    if (REPRO_ENABLE_FLASH) {
+        ESP_LOGI(TAG, "bug reproduced: %s", (result.write_bad > 0) ? "yes" : "no");
     }
-    for (int p = 0; p < PHASE_COUNT; p++) {
-        print_result((phase_t)p, &results[p]);
-    }
-    const bool reproduced = results[PHASE_BUG].write_bad > 0 && results[PHASE_WORKAROUND_ORDER].write_bad == 0 &&
-                            results[PHASE_WORKAROUND_REG].write_bad == 0;
-    ESP_LOGI(TAG, "bug reproduced: %s", reproduced ? "yes" : "no");
 }
