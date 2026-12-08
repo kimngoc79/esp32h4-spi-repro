@@ -174,8 +174,7 @@ static void lcd_start(esp_lcd_panel_io_handle_t lcd)
     lcd_cmd(lcd, 0x29, NULL, 0, 0);    /* DISPON */
 }
 
-/* One full screen write: CASET / RASET (polling), then RAMWR with the pixels (queued, DMA, in max_transfer_sz
- * chunks); waits for the end */
+/* Set the panel window, queue the full RGB565 frame over DMA and wait for completion. */
 static void lcd_draw(esp_lcd_panel_io_handle_t lcd, uint16_t color)
 {
     const uint8_t caset[4] = { 0, 0, 0, LCD_COLUMNS - 1 };
@@ -348,7 +347,7 @@ void app_main(void)
         .miso_io_num = REPRO_PIN_MISO,
         .quadwp_io_num = -1,
         .quadhd_io_num = -1,
-        .max_transfer_sz = 16384,
+        .max_transfer_sz = LCD_BYTES,
     };
     ESP_ERROR_CHECK(spi_bus_initialize(HOST, &bus, SPI_DMA_CH_AUTO));
 
