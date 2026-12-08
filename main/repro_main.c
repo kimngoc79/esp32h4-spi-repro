@@ -33,6 +33,8 @@
 #include "esp_idf_version.h"
 #include "esp_lcd_io_spi.h"
 #include "esp_lcd_panel_io.h"
+#include "esp_lcd_panel_ops.h"
+#include "esp_lcd_panel_st7789.h"
 #include "esp_log.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/semphr.h"
@@ -68,7 +70,8 @@ _Static_assert((REPRO_TEST_LEN % SECTOR) == 0 && REPRO_TEST_LEN <= WINDOW, "REPR
 typedef struct {
     esp_flash_t *flash;
     spi_device_handle_t dev; /* third device: never transfers, only takes a CS slot */
-    esp_lcd_panel_io_handle_t lcd;
+    esp_lcd_panel_io_handle_t lcd_io;
+    esp_lcd_panel_handle_t lcd;
 } devices_t;
 
 typedef struct {
@@ -134,57 +137,51 @@ static bool lcd_color_done(esp_lcd_panel_io_handle_t io, esp_lcd_panel_io_event_
     return woken == pdTRUE;
 }
 
-static void lcd_add(esp_lcd_panel_io_handle_t *lcd)
+/* Panel IO + panel driver, as in the IDF spi_lcd_touch example. IDF has no ST7735 driver; the ST7789 one uses the same
+ * CASET / RASET / RAMWR / MADCTL / COLMOD commands. */
+static void lcd_add(esp_lcd_panel_io_handle_t *io, esp_lcd_panel_handle_t *panel)
 {
-    const esp_lcd_panel_io_spi_config_t cfg = {
-        .cs_gpio_num = REPRO_PIN_LCD_CS,
+    const esp_lcd_panel_io_spi_config_t io_cfg = {
         .dc_gpio_num = REPRO_PIN_LCD_DC,
-        .spi_mode = 0,
+        .cs_gpio_num = REPRO_PIN_LCD_CS,
         .pclk_hz = LCD_CLOCK_HZ,
-        .trans_queue_depth = 10,
-        .on_color_trans_done = lcd_color_done,
         .lcd_cmd_bits = 8,
         .lcd_param_bits = 8,
+        .spi_mode = 0,
+        .trans_queue_depth = 10,
     };
-    ESP_ERROR_CHECK(esp_lcd_new_panel_io_spi((esp_lcd_spi_bus_handle_t)HOST, &cfg, lcd));
+    ESP_ERROR_CHECK(esp_lcd_new_panel_io_spi((esp_lcd_spi_bus_handle_t)HOST, &io_cfg, io));
+
+    const esp_lcd_panel_dev_config_t panel_cfg = {
+        .reset_gpio_num = REPRO_PIN_LCD_RST,
+        .rgb_ele_order = LCD_RGB_ELEMENT_ORDER_RGB,
+        .bits_per_pixel = 16,
+    };
+    ESP_ERROR_CHECK(esp_lcd_new_panel_st7789(*io, &panel_cfg, panel));
+
+    const esp_lcd_panel_io_callbacks_t cbs = {
+        .on_color_trans_done = lcd_color_done,
+    };
+    ESP_ERROR_CHECK(esp_lcd_panel_io_register_event_callbacks(*io, &cbs, NULL));
     gpio_input_enable((gpio_num_t)REPRO_PIN_LCD_DC); /* to read the D/C level; does not drive the pin */
 }
 
-static void lcd_cmd(esp_lcd_panel_io_handle_t lcd, int cmd, const uint8_t *param, size_t len, int delay_ms)
+static void lcd_start(esp_lcd_panel_handle_t panel)
 {
-    ESP_ERROR_CHECK(esp_lcd_panel_io_tx_param(lcd, cmd, param, len));
-    if (delay_ms > 0) {
-        vTaskDelay(pdMS_TO_TICKS(delay_ms));
-    }
+    ESP_ERROR_CHECK(esp_lcd_panel_reset(panel));
+    vTaskDelay(pdMS_TO_TICKS(120)); /* SLPOUT is not accepted for 120 ms after a reset */
+    ESP_ERROR_CHECK(esp_lcd_panel_init(panel));
+    ESP_ERROR_CHECK(esp_lcd_panel_disp_on_off(panel, true));
 }
 
-/* Minimal ST7735 start-up */
-static void lcd_start(esp_lcd_panel_io_handle_t lcd)
+/* Full screen draw: esp_lcd_panel_draw_bitmap() sends CASET / RASET, then queues RAMWR + pixels over DMA
+ * (esp_lcd_panel_io_tx_color) and returns; on_color_trans_done signals the end of the DMA transfer. */
+static void lcd_draw(esp_lcd_panel_handle_t panel, uint16_t color)
 {
-    if (REPRO_PIN_LCD_RST >= 0) {
-        gpio_set_level((gpio_num_t)REPRO_PIN_LCD_RST, 0);
-        vTaskDelay(pdMS_TO_TICKS(10));
-        gpio_set_level((gpio_num_t)REPRO_PIN_LCD_RST, 1);
-        vTaskDelay(pdMS_TO_TICKS(120));
-    }
-    const uint8_t colmod = 0x05;       /* 16-bit pixels */
-    lcd_cmd(lcd, 0x01, NULL, 0, 150);  /* SWRESET */
-    lcd_cmd(lcd, 0x11, NULL, 0, 120);  /* SLPOUT */
-    lcd_cmd(lcd, 0x3A, &colmod, 1, 0); /* COLMOD */
-    lcd_cmd(lcd, 0x29, NULL, 0, 0);    /* DISPON */
-}
-
-/* Set the panel window, queue the full RGB565 frame over DMA and wait for completion. */
-static void lcd_draw(esp_lcd_panel_io_handle_t lcd, uint16_t color)
-{
-    const uint8_t caset[4] = { 0, 0, 0, LCD_COLUMNS - 1 };
-    const uint8_t raset[4] = { 0, 0, 0, LCD_ROWS - 1 };
     for (uint32_t i = 0; i < LCD_COLUMNS * LCD_ROWS; i++) {
         s_pixels[i] = color;
     }
-    lcd_cmd(lcd, 0x2A, caset, sizeof(caset), 0);
-    lcd_cmd(lcd, 0x2B, raset, sizeof(raset), 0);
-    ESP_ERROR_CHECK(esp_lcd_panel_io_tx_color(lcd, 0x2C, s_pixels, LCD_BYTES));
+    ESP_ERROR_CHECK(esp_lcd_panel_draw_bitmap(panel, 0, 0, LCD_COLUMNS, LCD_ROWS, s_pixels));
     xSemaphoreTake(s_lcd_done, portMAX_DELAY);
 }
 
@@ -229,7 +226,7 @@ static void devices_add(devices_t *d)
         ESP_ERROR_CHECK(spi_bus_add_device(HOST, &dev_cfg, &d->dev));
     }
     if (REPRO_ENABLE_LCD) {
-        lcd_add(&d->lcd);
+        lcd_add(&d->lcd_io, &d->lcd);
     }
 }
 
@@ -333,13 +330,11 @@ void app_main(void)
              REPRO_PIN_LCD_DC, REPRO_PIN_LCD_RST);
 
     s_lcd_done = xSemaphoreCreateBinary();
-    s_pixels = heap_caps_malloc(LCD_BYTES, MALLOC_CAP_DMA | MALLOC_CAP_INTERNAL);
     s_pattern = heap_caps_malloc(REPRO_TEST_LEN, MALLOC_CAP_DEFAULT);
     s_dirty = heap_caps_malloc(REPRO_TEST_LEN, MALLOC_CAP_DEFAULT);
     s_clean = heap_caps_malloc(REPRO_TEST_LEN, MALLOC_CAP_DEFAULT);
-    assert(s_lcd_done && s_pixels && s_pattern && s_dirty && s_clean);
+    assert(s_lcd_done && s_pattern && s_dirty && s_clean);
 
-    pin_high(REPRO_PIN_LCD_RST);
     pin_high(REPRO_PIN_LCD_BL);
     const spi_bus_config_t bus = {
         .sclk_io_num = REPRO_PIN_SCLK,
@@ -350,6 +345,8 @@ void app_main(void)
         .max_transfer_sz = LCD_BYTES,
     };
     ESP_ERROR_CHECK(spi_bus_initialize(HOST, &bus, SPI_DMA_CH_AUTO));
+    s_pixels = spi_bus_dma_memory_alloc(HOST, LCD_BYTES, 0);
+    assert(s_pixels);
 
     devices_t d = { 0 };
     devices_add(&d);
