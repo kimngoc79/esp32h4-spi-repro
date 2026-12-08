@@ -24,9 +24,9 @@ idf.py --preview set-target esp32h4
 idf.py -p PORT build flash monitor
 ```
 
-After about 80 s the log ends with `bug reproduced: yes`. Pins are in `main/repro_config.h`.
+After about 30 s the log ends with `bug reproduced: yes`. Pins and settings are in `main/repro_config.h`.
 
-> **Warning:** the demo erases and writes 64 KB of the external flash.
+> **Warning:** the demo erases and writes the external flash (8 KB in the last 64 KB of its first 16 MB).
 
 > [!IMPORTANT]
 > **With master `ad20ded62a` (v6.3-dev) the LCD does not take the pixel data on our board, so the demo cannot show the
@@ -36,9 +36,9 @@ After about 80 s the log ends with `bug reproduced: yes`. Pins are in `main/repr
 
 | Path | |
 |---|---|
-| `main/` | The demo: four phases, `BUG` and three controls (see the guide, section 1.4) |
+| `main/` | The demo: one test, flash CS0, third device CS1, LCD CS2; `REPRO_ENABLE_FLASH` / `_LCD` / `_ASIC` turn each device on or off (see the guide, section 1.4) |
 | `docs/run-guide.html` | Build, run, expected results, logic analyzer captures |
-| `results/run_2026-11-28.txt` | Reference log on ESP-IDF `383dda6c` |
+| `results/run_2026-11-28.txt` | Reference log on ESP-IDF `383dda6c`, taken with an earlier four-phase version of the demo: its `RESULT BUG` line is the current test, the three other phases were controls |
 | `patch/gpspi_flash_ll-esp32h4-cs2-cs5.patch` | Proposed fix: write `cs2_dis..cs5_dis` too, as `spi_ll_master_select_cs()` does (reference only, the demo builds on an unmodified ESP-IDF) |
 
 Tested on an ESP32-H4-WROOM-1 (ESP32-H4HR2, chip rev v0.2), external flash JEDEC `684019` (32 MB), ST7735 LCD
