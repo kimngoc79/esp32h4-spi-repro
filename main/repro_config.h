@@ -14,15 +14,15 @@
  * the later ones down one slot. The steps of a disabled device are skipped in the test loop. */
 #define REPRO_ENABLE_FLASH 1
 #define REPRO_ENABLE_LCD   1
-#define REPRO_ENABLE_ASIC  1 /* the third device (CS GPIO REPRO_PIN_DEV_CS), never transfers */
+#define REPRO_ENABLE_ASIC  0 /* the third device (CS GPIO REPRO_PIN_DEV_CS), never transfers */
 
-#define REPRO_FLASH_FREQ_MHZ 24       /* external flash clock (SPI2 source 48 MHz, integer divider) */
+#define REPRO_FLASH_FREQ_MHZ 1        /* external flash clock (SPI2 source 48 MHz, integer divider) */
 #define REPRO_LCD_FREQ_HZ    1000000  /* LCD clock */
 
 #define REPRO_ITERATIONS    10   /* test iterations */
 #define REPRO_IDLE_MS       2000 /* wait between the LCD write and the flash operations (LCD D/C floats low) */
 #define REPRO_TEST_LEN      8192 /* bytes erased, written and read back per iteration (multiple of 4096) */
-#define REPRO_START_DELAY_S 3    /* delay before the test, time to arm a logic analyzer */
+#define REPRO_START_DELAY_S 10   /* delay at boot, before any SPI init: time to open the monitor, arm a logic analyzer */
 
 /* Pins */
 #define REPRO_PIN_SCLK     16

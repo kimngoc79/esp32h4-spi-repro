@@ -12,7 +12,8 @@
  * bytes as pixels (no visible harm); once it has drifted low, the LCD takes them as commands, and the flash data gets
  * corrupted. REPRO_IDLE_MS is the wait between the LCD write and the flash operations.
  *
- * Test: flash CS0, third device CS1 (hardware CS), LCD CS2. Each iteration: one full screen LCD write (CASET / RASET, then RAMWR with the pixels over DMA, as a GUI flush does),
+ * Test: flash CS0, LCD CS1 with the defaults; flash CS0, third device CS1 (hardware CS), LCD CS2 with
+ * REPRO_ENABLE_ASIC = 1. Each iteration: one full screen LCD write (CASET / RASET, then RAMWR with the pixels over DMA, as a GUI flush does),
  * the wait, then erase, write and read back REPRO_TEST_LEN bytes of the flash. Two read-backs: "dirty" with the CS
  * bits as esp_flash leaves them, "clean" after misc.cs2_dis..cs5_dis = 1, so write and read errors are counted apart.
  *
@@ -322,6 +323,10 @@ static void print_result(const result_t *r)
 
 void app_main(void)
 {
+    for (int s = REPRO_START_DELAY_S; s > 0; s--) {
+        ESP_LOGI(TAG, "start in %d s", s);
+        vTaskDelay(pdMS_TO_TICKS(1000));
+    }
     esp_chip_info_t chip;
     esp_chip_info(&chip);
     ESP_LOGI(TAG, "ESP-IDF %s, chip rev v%d.%d", esp_get_idf_version(), chip.revision / 100, chip.revision % 100);
@@ -362,11 +367,6 @@ void app_main(void)
     }
     if (REPRO_ENABLE_LCD) {
         lcd_start(d.lcd);
-    }
-
-    for (int s = REPRO_START_DELAY_S; s > 0; s--) {
-        ESP_LOGI(TAG, "start in %d s", s);
-        vTaskDelay(pdMS_TO_TICKS(1000));
     }
 
     result_t result;
