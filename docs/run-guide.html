@@ -91,48 +91,44 @@
 <body>
 <div class="layout">
 <nav class="toc" aria-label="Contents"><div class="toc-title">Contents</div><ol>
-  <li><a href="#p1">1. Reproduce the bug (383dda6c)</a><ol>
+  <li><a href="#p1">1. Result on 463927619a</a><ol>
     <li><a href="#s1-1">1.1 Hardware</a></li>
-    <li><a href="#s1-2">1.2 Get ESP-IDF 383dda6c</a></li>
-    <li><a href="#s1-3">1.3 Build, flash, monitor</a></li>
-    <li><a href="#s1-4">1.4 Test and expected result</a></li>
-    <li><a href="#s1-5">1.5 On the bus</a></li>
+    <li><a href="#s1-2">1.2 Get ESP-IDF 463927619a</a></li>
+    <li><a href="#s1-3">1.3 Configure, build, flash</a></li>
+    <li><a href="#s1-4">1.4 The test</a></li>
+    <li><a href="#s1-5">1.5 Result: flash hang</a></li>
   </ol></li>
-  <li><a href="#p2">2. Current master (ad20ded62a)</a><ol>
+  <li><a href="#p2">2. Earlier result (383dda6c)</a><ol>
     <li><a href="#s2-1">2.1 Build and flash</a></li>
-    <li><a href="#s2-2">2.2 What happens</a></li>
-    <li><a href="#s2-3">2.3 Isolate the LCD</a></li>
+    <li><a href="#s2-2">2.2 Expected result</a></li>
+    <li><a href="#s2-3">2.3 On the bus</a></li>
   </ol></li>
-  <li><a href="#p3">3. Logic analyzer captures</a><ol>
-    <li><a href="#s3-1">3.1 Files</a></li>
+  <li><a href="#p3">3. Logic analyzer capture</a><ol>
+    <li><a href="#s3-1">3.1 File and channels</a></li>
     <li><a href="#s3-2">3.2 Open with Saleae Logic 2</a></li>
-    <li><a href="#s3-3">3.3 What to look at: 383dda6c capture</a></li>
-    <li><a href="#s3-4">3.4 What to look at: ad20ded62a capture</a></li>
+    <li><a href="#s3-3">3.3 What to look at</a></li>
   </ol></li>
 </ol></nav>
 <main>
-<h1>Reproducing the ESP32-H4 GPSPI2 flash CS2 corruption</h1>
-<p class="lead">How to build, flash and run this demo, and how to read its results. The bug in short and the proposed
-fix: the repository <code>README.md</code>.</p>
-
+<h1>ESP32-H4 GPSPI2: external flash with an LCD on the same bus</h1>
+<p class="lead">How to build, flash and run this demo, and what it gives on ESP-IDF master <code>463927619a</code>
+and, earlier, on <code>383dda6c</code>.</p>
 
 <div class="note bad"><strong>The demo erases and writes the external flash</strong> (8 KB, <code>REPRO_TEST_LEN</code>,
 at the start of the last 64 KB of its first 16 MB). Use a flash with no data you need.</div>
 
-<h2 id="p1">1. Reproduce the bug on ESP-IDF <code>383dda6c</code></h2>
-<p class="sub">ESP-IDF master <code>383dda6c182e3dabf6355160166fe007df775629</code> (v6.2-dev, 2026-10-19): the
-revision the reference results were taken with.</p>
+<h2 id="p1">1. Result on ESP-IDF <code>463927619a</code></h2>
+<p class="sub">ESP-IDF master <code>463927619a45a72df32cec6eb09ca8b47e2f3f77</code> (v6.3-dev).</p>
 
-<div class="note"><strong>Our run:</strong> open <code>LogicAnalyzer_383dda6c182e3dabf6355160166fe007df775629_11272016.sal</code>
-(attached) to see the result of this test on our board. <a href="#p3">Section 3</a> explains how to install the viewer
-and what to look at.</div>
+<div class="note warn"><strong>On <code>463927619a</code> the external flash hangs after the first LCD write</strong>, with the
+LCD on CS1 or on CS2, flash at 1 MHz or 24 MHz: <code>task_wdt</code> in <code>esp_flash_erase_region()</code>, the test
+never reaches its <code>RESULT</code> line. <a href="#s1-5">Section 1.5</a>.</div>
 
 <h3 id="s1-1">1.1 Hardware</h3>
 <p>An ESP32-H4 board with, on GPSPI2, sharing SCLK / MOSI / MISO:</p>
 <ul>
   <li>an SPI NOR flash that <code>esp_flash_init()</code> detects (tested: JEDEC <code>684019</code>, 32 MB);</li>
-  <li>an SPI LCD with a D/C line (tested: ST7735, 128x160). The corruption only shows when an LCD decodes the bus
-    traffic.</li>
+  <li>an SPI LCD with a D/C line (tested: ST7735, 128x160).</li>
 </ul>
 <p>Tested on an ESP32-H4-WROOM-1 (ESP32-H4HR2, chip rev v0.2). Pins are the <code>REPRO_PIN_*</code> macros in
 <code>main/repro_config.h</code>; change them to match your board.</p>
@@ -140,32 +136,85 @@ and what to look at.</div>
   <tr><th>Signal</th><th>GPIO</th><th>Macro</th></tr>
   <tr><td>SCLK / MOSI / MISO</td><td>16 / 17 / 15</td><td><code>REPRO_PIN_SCLK</code> / <code>_MOSI</code> / <code>_MISO</code></td></tr>
   <tr><td>Flash CS</td><td>3</td><td><code>REPRO_PIN_FLASH_CS</code></td></tr>
-  <tr><td>Third device CS (no device needed: it never transfers, it only takes the CS1 slot)</td><td>20</td><td><code>REPRO_PIN_DEV_CS</code></td></tr>
+  <tr><td>Third device CS, only with <code>REPRO_ENABLE_ASIC 1</code> (no device needed: it never transfers, it only takes the CS1 slot)</td><td>20</td><td><code>REPRO_PIN_DEV_CS</code></td></tr>
   <tr><td>LCD CS / D/C / RST / backlight (high = on)</td><td>34 / 36 / 35 / 37</td><td><code>REPRO_PIN_LCD_*</code></td></tr>
 </table></div>
 
-<h3 id="s1-2">1.2 Get ESP-IDF <code>383dda6c</code></h3>
-<div class="cmd"><div class="label">Linux / macOS</div><pre>git clone --recursive https://github.com/espressif/esp-idf.git esp-idf-383dda6c
-cd esp-idf-383dda6c
-git checkout 383dda6c182e3dabf6355160166fe007df775629
+<h3 id="s1-2">1.2 Get ESP-IDF <code>463927619a</code></h3>
+<div class="cmd"><div class="label">Linux / macOS</div><pre>git clone --recursive https://github.com/espressif/esp-idf.git esp-idf-463927619a
+cd esp-idf-463927619a
+git checkout 463927619a45a72df32cec6eb09ca8b47e2f3f77
 git submodule update --init --recursive
 ./install.sh esp32h4
 . ./export.sh</pre><button type="button">Copy</button></div>
 <p>On Windows: <code>install.ps1 esp32h4</code> and <code>. .\export.ps1</code> in PowerShell.</p>
 
-<h3 id="s1-3">1.3 Build, flash, monitor</h3>
-<p>The defaults in <code>main/repro_config.h</code> run the full reproduction; only the pins may need changing. The
-ESP32-H4 is a preview target; the console is UART0, 115200 baud.</p>
-<div class="cmd"><div class="label">In the repository, with the 383dda6c environment loaded</div><pre>idf.py --preview set-target esp32h4
+<h3 id="s1-3">1.3 Configure, build, flash</h3>
+<p>Two configurations, set in <code>main/repro_config.h</code>:</p>
+<div class="table-wrap"><table>
+  <tr><th>Macro</th><th>Default</th><th>CS2 configuration</th></tr>
+  <tr><td><code>REPRO_ENABLE_ASIC</code></td><td><code>0</code>: flash CS0, LCD CS1</td><td><code>1</code>: flash CS0, third device CS1, LCD CS2</td></tr>
+  <tr><td><code>REPRO_FLASH_FREQ_MHZ</code></td><td><code>1</code></td><td><code>24</code></td></tr>
+  <tr><td><code>REPRO_LCD_FREQ_HZ</code></td><td colspan="2"><code>1000000</code></td></tr>
+  <tr><td><code>REPRO_START_DELAY_S</code></td><td colspan="2"><code>10</code>: countdown at boot, before any SPI init, to open the monitor or arm a logic analyzer</td></tr>
+</table></div>
+<p>The ESP32-H4 is a preview target; the console is UART0, 115200 baud.</p>
+<div class="cmd"><div class="label">In the repository, with the 463927619a environment loaded</div><pre>idf.py --preview set-target esp32h4
 idf.py -p PORT build flash monitor</pre><button type="button">Copy</button></div>
-<p>The first <code>repro:</code> log line gives the ESP-IDF version; it must contain <code>383dda6c</code>.</p>
+<p>The first <code>repro:</code> log line must read <code>ESP-IDF v6.3-dev-189-g463927619a</code>, without
+<code>-dirty</code> (a <code>-dirty</code> version usually means submodules not updated).</p>
 
-<h3 id="s1-4">1.4 Test and expected result</h3>
-<p>One test, about 30 s. The devices are added in the order flash (CS0), third device (CS1), LCD (CS2). Each of the
-10 iterations (<code>REPRO_ITERATIONS</code>): a full screen LCD write (<code>RAMWR</code>, 40 KB over DMA, as a GUI
-flush), a 2 s wait (<code>REPRO_IDLE_MS</code>, the LCD D/C line drifts low), then erase, write and read back of 8 KB
-of the flash. The flash is read back twice: "dirty" with the CS bits as <code>esp_flash</code> leaves them, "clean"
-after <code>cs2_dis..cs5_dis = 1</code>, so bytes written wrong and bytes read wrong are counted apart.</p>
+<h3 id="s1-4">1.4 The test</h3>
+<p>The devices are added in the order flash, third device (if enabled), LCD; the bus lock gives the CS slots in that
+order. Each of the 10 iterations (<code>REPRO_ITERATIONS</code>): a full screen LCD write (<code>RAMWR</code>, 40 KB
+over DMA, as a GUI flush), a 2 s wait (<code>REPRO_IDLE_MS</code>, the LCD D/C line drifts low), then erase, write and
+read back of 8 KB of the flash. The flash is read back twice: "dirty" with the CS bits as <code>esp_flash</code> leaves
+them, "clean" after <code>cs2_dis..cs5_dis = 1</code>, so bytes written wrong and bytes read wrong are counted apart.
+<code>REPRO_ENABLE_FLASH</code> / <code>_LCD</code> / <code>_ASIC</code> turn each device on or off.</p>
+
+<h3 id="s1-5">1.5 Result: flash hang</h3>
+<div class="table-wrap"><table>
+  <tr><th>Configuration</th><th>Flash</th><th>LCD</th><th>Result</th></tr>
+  <tr><td>Default: flash CS0, LCD CS1</td><td>1 MHz</td><td>1 MHz</td><td><span class="tag bad">hang</span> in the first flash erase</td></tr>
+  <tr><td>CS2: flash CS0, third device CS1, LCD CS2</td><td>24 MHz</td><td>1 MHz</td><td><span class="tag bad">hang</span> in the first flash erase</td></tr>
+</table></div>
+<p>Both logs show the same thing: the flash is detected (JEDEC read before any LCD transfer), the first LCD write
+completes, then the first <code>esp_flash_erase_region()</code> never returns and <code>task_wdt</code> fires every 5 s.
+Default configuration, built with frame pointers:</p>
+<div class="cmd"><div class="label">Log excerpt, default configuration</div><pre>I (10266) repro: ESP-IDF v6.3-dev-189-g463927619a, chip rev v0.2
+I (10288) repro: flash JEDEC 684019, 32768 KB, 1 MHz; test: 10 x 8192 bytes at 0xff0000 (erased and written)
+I (10537) repro: test: flash 1, third device 0, LCD 1 (1000000 Hz); wait 2000 ms
+E (17866) task_wdt: Task watchdog got triggered. The following tasks/users did not reset the watchdog in time:
+E (17866) task_wdt:  - IDLE0 (CPU 0)
+--- 0x40817ed8: spi_flash_hal_gpspi_poll_cmd_done at .../esp_hal_mspi/spi_flash_hal_common.inc:41
+--- 0x40818212: spi_flash_hal_gpspi_common_command at .../esp_hal_mspi/spi_flash_hal_common.inc:227
+--- 0x4081f006: memspi_host_read_status_hs at .../spi_flash/memspi_host_driver.c:132
+--- 0x4081fa2c: spi_flash_chip_generic_read_reg at .../spi_flash/spi_flash_chip_generic.c:401
+--- 0x4081fa68: spi_flash_chip_generic_wait_idle at .../spi_flash/spi_flash_chip_generic.c:461
+--- 0x4081f9da: spi_flash_chip_generic_set_write_protect at .../spi_flash/spi_flash_chip_generic.c:371
+--- 0x4081f7e2: spi_flash_chip_generic_erase_sector at .../spi_flash/spi_flash_chip_generic.c:218
+--- 0x4081e398: esp_flash_erase_region at .../spi_flash/esp_flash_api.c:729
+--- 0x4200ec2a: run_test at main/repro_main.c:283
+E (22866) task_wdt: Task watchdog got triggered. ...   (same backtrace, every 5 s)</pre><button type="button">Copy</button></div>
+<p><strong>The same hang shows with the LCD on CS1 or on CS2, and with the flash at 1 MHz or 24 MHz.</strong></p>
+
+<h2 id="p2">2. Earlier result: flash data corrupted on ESP-IDF <code>383dda6c</code></h2>
+<p class="sub">ESP-IDF master <code>383dda6c182e3dabf6355160166fe007df775629</code> (v6.2-dev, 2026-10-19). In the CS2
+configuration the flash does not hang, but the data written to it is
+corrupted.</p>
+
+<div class="note"><strong>Our run:</strong> open <code>LogicAnalyzer_383dda6c182e3dabf6355160166fe007df775629_11272016.sal</code>
+(attached) to see the result of this test on our board. <a href="#p3">Section 3</a> explains how to install the viewer
+and what to look at.</div>
+
+<h3 id="s2-1">2.1 Build and flash</h3>
+<p>Check out <code>383dda6c182e3dabf6355160166fe007df775629</code> as in <a href="#s1-2">section 1.2</a>, set the CS2
+configuration of <a href="#s1-3">section 1.3</a>, and use a separate build directory:</p>
+<div class="cmd"><div class="label">In the repository, with the 383dda6c environment loaded</div><pre>idf.py --preview -B build_383dda6c -D SDKCONFIG=build_383dda6c/sdkconfig set-target esp32h4
+idf.py --preview -B build_383dda6c -D SDKCONFIG=build_383dda6c/sdkconfig -p PORT build flash monitor</pre><button type="button">Copy</button></div>
+
+<h3 id="s2-2">2.2 Expected result</h3>
+<p>One test, about 30 s after the countdown.</p>
 <div class="table-wrap"><table>
   <tr><th>Field</th><th>Expected</th><th>Meaning</th></tr>
   <tr><td><code>lcd_cs_slot</code></td><td><code>2</code></td><td>hardware CS slot the LCD got</td></tr>
@@ -174,18 +223,14 @@ after <code>cs2_dis..cs5_dis = 1</code>, so bytes written wrong and bytes read w
   <tr><td><code>bad_iterations</code></td><td><span class="tag bad">10/10</span></td><td>iterations with flash bytes written wrong</td></tr>
 </table></div>
 <p><code>cs_after_flash</code> is <code>GPSPI2.misc[5:0]</code> (<code>cs0_dis</code> .. <code>cs5_dis</code>, 0 = enabled)
-read right after the flash write. <code>0x3a</code>: CS0 and CS2 enabled, the LCD is selected during the flash commands.
-Every wrong bit is a <code>1</code> read as <code>0</code>.</p>
+read right after the flash write. Every wrong bit is a <code>1</code> read as <code>0</code>.</p>
 <div class="cmd"><div class="label">Expected end of the log (byte counts vary from run to run)</div><pre>I (...) repro: RESULT lcd_cs_slot=2 cs_after_lcd=0x3b cs_after_flash=0x3a cs2_enabled_in_flash_ops=yes dc_low=10/10 bad_iterations=10/10 write_bad_bytes=21975/81920 read_bad_bytes=80435 errors=0
 I (...) repro: bug reproduced: yes</pre><button type="button">Copy</button></div>
 <p>The reference log <code>results/run_2026-11-28.txt</code> was taken with an earlier version of the demo that also ran
 three control phases (<code>BUG_NO_IDLE</code>, <code>WORKAROUND_ORDER</code>, <code>WORKAROUND_REG</code>); its
-<code>RESULT BUG</code> line is this test. The two workarounds of the <code>README.md</code> gave no flash byte written
-wrong there.</p>
-<p>If the test shows <code>0x3a</code> but no flash byte written wrong, the CS bug is there but the LCD did not
-decode the bus: check <code>dc_low</code> (D/C must drift low during the wait) and the LCD wiring.</p>
+<code>RESULT BUG</code> line is this test.</p>
 
-<h3 id="s1-5">1.5 On the bus</h3>
+<h3 id="s2-3">2.3 On the bus</h3>
 <p>Logic analyzer view of the <code>383dda6c</code> capture (<a href="#p3">section 3</a>) at
 <code>11 s : 815 ms : 875 &micro;s</code>, during the test: two short flash commands, each with the LCD chip select
 asserted at the same time as the flash chip select.</p>
@@ -194,63 +239,18 @@ asserted at the same time as the flash chip select.</p>
   <figcaption>D3 (LCD CS, CS2 slot) and D6 (flash CS, CS0 slot) low together on every flash command. Click the image to view it at full size.</figcaption>
 </figure>
 
-<h2 id="p2">2. Run on current master <code>ad20ded62a</code>, and the LCD failure there</h2>
-<p class="sub">ESP-IDF master <code>ad20ded62a2d67a26e501fdc1905f43ba7ad6c81</code> (v6.3-dev, 2026-11-15).</p>
+<h2 id="p3">3. Viewing the logic analyzer capture</h2>
+<p class="sub">One Saleae Logic 2 capture comes with this report, on <code>383dda6c</code>. It was recorded with an
+earlier four-phase version of the demo, of which the first, <code>BUG</code>, is the test of section 2.</p>
 
-<div class="note"><strong>Our run:</strong> open <code>LogicAnalyzer_ad20ded62a2d67a26e501fdc1905f43ba7ad6c81_11272016.sal</code>
-(attached) to see the LCD failure on our board. <a href="#p3">Section 3</a> explains how to install the viewer and what
-to look at.</div>
-
-<h3 id="s2-1">2.1 Build and flash</h3>
-<p>Same repository, same configuration. Use a separate build directory so the <code>383dda6c</code> build stays.</p>
-<div class="cmd"><div class="label">Linux / macOS</div><pre>cd esp-idf            # a master checkout
-git checkout ad20ded62a2d67a26e501fdc1905f43ba7ad6c81
-git submodule update --init --recursive
-./install.sh esp32h4
-. ./export.sh
-
-cd /path/to/esp32h4-gpspi-flash-cs2-repro
-idf.py --preview -B build_master -D SDKCONFIG=build_master/sdkconfig set-target esp32h4
-idf.py --preview -B build_master -D SDKCONFIG=build_master/sdkconfig -p PORT build flash monitor</pre><button type="button">Copy</button></div>
-<p>The first log line must read <code>ESP-IDF v6.3-dev-132-gad20ded62a</code>, without <code>-dirty</code> (a
-<code>-dirty</code> version usually means submodules not updated).</p>
-
-<h3 id="s2-2">2.2 What happens</h3>
-<p>The panel switches on, but the full screen <code>RAMWR</code> (40 KB over DMA) leaves random pixels instead of red /
-green / blue, so the flash corruption cannot show. <code>gpspi_flash_ll_set_cs_pin()</code> is unchanged: the CS2 bug is
-still there. Same board, code and pins as on <code>383dda6c</code>; same result at 1 MHz. Commits in between that touch
-the GPSPI2 DMA path:</p>
-<ul>
-  <li><code>1814bc1fd8</code> feat(driver_spi): support larger than 32kB trans length on gpspi2</li>
-  <li><code>70af39792e</code> feat(driver_spi): support large trans on all gpspi by soft fallback</li>
-</ul>
-<p>Not bisected. In the log, <code>cs_after_flash=0x3a</code> in the <code>RESULT</code> line still shows the CS2 bug. The capture of
-<a href="#p3">section 3.4</a> shows the failure on the bus: <code>RAMWR</code> goes out, the pixel data never do.</p>
-
-<h3 id="s2-3">2.3 Isolate the LCD</h3>
-<p>Leave the flash and the third device off the bus, rebuild: the demo then only redraws the LCD, every 2 s, 10 times,
-and logs <code>misc[5:0]</code> and the LCD D/C level each time.</p>
-<div class="cmd"><div class="label">main/repro_config.h</div><pre>#define REPRO_ENABLE_FLASH 0
-#define REPRO_ENABLE_LCD   1
-#define REPRO_ENABLE_ASIC  0</pre><button type="button">Copy</button></div>
-<p>Random pixels here mean the LCD data path fails on its own. Set the three back to 1 for the reproduction.</p>
-
-<h2 id="p3">3. Viewing the logic analyzer captures</h2>
-<p class="sub">Two Saleae Logic 2 captures come with this report, one per ESP-IDF revision. Both were recorded with
-an earlier version of the demo: four phases, of which the first, <code>BUG</code>, is the current test; with the flash
-and the third device off, the LCD redraw looped forever.</p>
-
-<h3 id="s3-1">3.1 Files</h3>
+<h3 id="s3-1">3.1 File and channels</h3>
 <div class="table-wrap"><table>
   <tr><th>File</th><th>ESP-IDF</th><th>Firmware</th><th>Length</th><th>Shows</th></tr>
   <tr><td><code>LogicAnalyzer_383dda6c182e3dabf6355160166fe007df775629_11272016.sal</code></td><td><code>383dda6c</code></td>
-      <td>full reproduction (section 1), LCD 1 MHz, flash 24 MHz</td><td>28 s</td>
-      <td>the CS2 bug: LCD CS low together with the flash CS</td></tr>
-  <tr><td><code>LogicAnalyzer_ad20ded62a2d67a26e501fdc1905f43ba7ad6c81_11272016.sal</code></td><td><code>ad20ded62a</code></td>
-      <td>LCD alone (section 2.3), LCD 1 MHz</td><td>22 s</td>
-      <td>the LCD failure of section 2: no pixel data after <code>RAMWR</code></td></tr>
+      <td>CS2 configuration, LCD 1 MHz, flash 24 MHz</td><td>28 s</td>
+      <td>LCD CS low together with the flash CS</td></tr>
 </table></div>
-<p>Both: 8 MS/s, same channels, an SPI analyzer already set up on the LCD (CS = D3).</p>
+<p>8 MS/s, an SPI analyzer already set up on the LCD (CS = D3).</p>
 <div class="table-wrap"><table>
   <tr><th>Channel</th><th>Name in the file</th><th>Signal</th><th>GPIO</th></tr>
   <tr><td>D0</td><td><code>spi_clk</code></td><td>SCLK</td><td>16</td></tr>
@@ -270,13 +270,9 @@ and the third device off, the LCD redraw looped forever.</p>
   <li>Mouse wheel to zoom, drag to pan; the time ruler reads <code>s : ms : &micro;s</code>.</li>
 </ol>
 
-<h3 id="s3-3">3.3 What to look at: <code>383dda6c</code> capture</h3>
-<p>Zoom to <code>11 s : 815 ms : 875 &micro;s</code> (the view of <a href="#p1">section 1.5</a>): D3 (LCD CS) and D6
+<h3 id="s3-3">3.3 What to look at</h3>
+<p>Zoom to <code>11 s : 815 ms : 875 &micro;s</code> (the view of <a href="#s2-3">section 2.3</a>): D3 (LCD CS) and D6
 (flash CS) go low together on each flash command. Every flash command in the capture looks the same.</p>
-
-<h3 id="s3-4">3.4 What to look at: <code>ad20ded62a</code> capture</h3>
-<p>At <code>0 s : 342 ms</code>, D3 goes low for <code>RAMWR</code> (<code>2C</code>), gets 8 clocks, then stays low for
-745 ms with no clock: no pixel data is sent. The sequence repeats about every 1.15 s.</p>
 
 <footer>esp32h4-gpspi-flash-cs2-repro &middot; Unlicense OR CC0-1.0</footer>
 </main>
